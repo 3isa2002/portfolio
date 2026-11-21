@@ -38,8 +38,8 @@ export const timeline: Milestone[] = [
   },
   {
     year: "2026",
-    title: "Wanas & production work",
-    text: "An ESP32-S3 companion robot that talks Egyptian Arabic through Gemini, and a client platform shipped to production.",
+    title: "Sanad v3, QLoRA & Wanas",
+    text: "Shipped Sanad QLoRA (28.89% -> 93.33% pass on L4), Sanad v3 (LangGraph + Qdrant + vLLM), Wanas (ESP32-S3 Arabic companion) and Shadia Travel.",
     side: "ai",
   },
 ];

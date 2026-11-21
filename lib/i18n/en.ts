@@ -68,6 +68,36 @@ export const en = {
       note: "Generated in your browser to show the dashboard; the real hub streams over MQTT.",
       chart: "Last 40 seconds of temperature and humidity",
     },
+    sanad: {
+      title: "Sanad v3 interactive RAG and LangGraph trace explorer",
+      recordedMode: "Recorded v3 Traces",
+      liveMode: "Live Backend",
+      recordedBadge: "static preview · real Colab/Ollama runs",
+      endpointLabel: "Sanad v3 API URL",
+      connect: "Connect",
+      checking: "Checking…",
+      notConnected: "Click Connect to talk to local backend",
+      graphLabel: "LangGraph flow",
+      placeholderRecorded:
+        "Click a prompt above, type Arabic/English keywords, or switch to Live Backend…",
+      placeholderLive: "Ask in Egyptian Arabic or English (e.g. مصاريف الشحن كام؟ / ORD-10023)…",
+      send: "Send",
+      waiting: "Running LangGraph pipeline…",
+      liveError: "Could not reach backend server",
+      recordedFallback:
+        "No matching pre-recorded sample found. Pick one of the scenario pills above, or run Start_Sanad_Interview_Demo.bat locally and switch to Live Backend for arbitrary queries.",
+      interviewHint:
+        "Interview mode: double-click Start_Sanad_Interview_Demo.bat locally -> Connect http://127.0.0.1:8000 for live Qdrant + LangGraph + Ollama inference.",
+    },
+    qlora: {
+      title: "Qwen2.5-7B QLoRA training curves and held-out benchmark explorer",
+      chartTitle: "Training Run · NVIDIA L4 (87 steps / 3 epochs)",
+      lossTab: "Loss Curve",
+      accTab: "Token Accuracy",
+      examplesTitle: "Held-out test flips (test.jsonl · n=45)",
+      baseLabel: "Base Qwen2.5-7B-Instruct",
+      tunedLabel: "Sanad QLoRA (r=16)",
+    },
   },
   nav: {
     about: "About",

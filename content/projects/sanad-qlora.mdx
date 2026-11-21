@@ -1,0 +1,195 @@
+---
+# Built from 1- GitHub Project/qwen2.5-sanad-arabic-qlora (2026-11-21) verified Colab L4 run.
+title: "Sanad QLoRA — Arabic 4-bit Fine-Tuning"
+slug: "sanad-qlora"
+summary: "4-bit QLoRA fine-tuning of Qwen2.5-7B for Egyptian Arabic RAG, citations, and handoffs (28.89% -> 93.33%)"
+category: ["AI"]
+featured: true
+order: 3
+year: 2026
+status: "shipped"
+role: "Solo — dataset design, leakage audit, 4-bit QLoRA training & HF release"
+stack:
+  [
+    "Python",
+    "PyTorch",
+    "Hugging Face",
+    "QLoRA",
+    "PEFT",
+    "TRL",
+    "Unsloth",
+    "bitsandbytes",
+    "W&B",
+    "pytest",
+  ]
+cover: "cover.webp"
+links:
+  github: "https://github.com/3isa2002/qwen2.5-sanad-arabic-qlora"
+  live: "https://huggingface.co/3isa2002/qwen2.5-7b-sanad-arabic-qlora"
+  video: ""
+metrics:
+  - { label: "Strict pass", value: "93.33%" }
+  - { label: "Lift vs base", value: "+64.44 pp" }
+  - { label: "Citation compliance", value: "100%" }
+  - { label: "Zero-leak dataset", value: "549" }
+---
+
+## Problem
+
+Running base `Qwen/Qwen2.5-7B-Instruct` via prompt engineering alone in `Sanad` surfaced three structural failure modes on bilingual RAG: language/dialect drift (even switching mid-reply into Arabic or Chinese), broken citation markers (`[n3]` instead of `[3]`), and hallucinated answers on uncovered policy traps instead of emitting the deterministic `HANDOFF |` escalation token.
+
+## Pipeline & Engineering Choices
+
+<Architecture
+  nodes={[
+    { id: "raw", label: "Scenario Banks", note: "Disjoint policies", kind: "data" },
+    { id: "audit", label: "Zero-Leak Audit", note: "549 ex · Jaccard <=0.47", kind: "data" },
+    { id: "base", label: "Qwen2.5-7B NF4", note: "4-bit frozen (~4 GB)", kind: "ai" },
+    { id: "lora", label: "Unsloth + TRL", note: "r=16 · completion-only loss", kind: "ai" },
+    { id: "eval", label: "Before vs After", note: "45 held-out greedy tests", kind: "ai" },
+    { id: "hub", label: "HF Hub + vLLM", note: "Adapter + GGUF Modelfile", kind: "data" },
+  ]}
+  edges={[
+    ["raw", "audit"],
+    ["audit", "lora"],
+    ["base", "lora"],
+    ["lora", "eval"],
+    ["lora", "hub"],
+  ]}
+  title="End-to-end 4-bit QLoRA pipeline: disjoint bilingual dataset generation and Jaccard leakage auditing feed completion-only masked QLoRA training, deterministic before/after evaluation, and Hugging Face Hub + vLLM deployment."
+/>
+
+- **Zero-Leakage Bilingual Dataset (`549` examples):** Generated deterministically across disjoint scenario groups (`464` train / `40` val / `45` strictly held-out test), covering Egyptian Arabic (`ar_eg`), cross-lingual `EN -> AR` / `AR -> EN` RAG, multi-chunk synthesis, randomized citation indices (`[1]`..`[4]` with distractors), and adversarial `HANDOFF |` traps (verified `<= 0.4737` max cross-split Jaccard similarity via `10` offline pytest tests).
+- **Completion-Only Loss Masking (`40.4M` / `0.82%` trainable params):** Trained `q/k/v/o` + `gate/up/down` LoRA adapters (`r=16`, `lora_alpha=32`) with cross-entropy loss computed **only** on assistant tokens—preventing the model from overfitting on retrieved policy context chunks (~80% of sequence tokens).
+- **NVIDIA L4 Run (`Unsloth + TRL SFTTrainer`, `bfloat16`):** Completed `87` steps (`3` epochs) in `798.3s` with `train_loss=0.7895` and best `eval_loss=0.9168` at step `60`, then published `adapter_model.safetensors`, tokenizer, and model card live to [`3isa2002/qwen2.5-7b-sanad-arabic-qlora`](https://huggingface.co/3isa2002/qwen2.5-7b-sanad-arabic-qlora).
+
+## Held-Out Benchmark Results (`test.jsonl`, `n=45`, greedy decoding)
+
+<div className="not-prose card my-6 p-5">
+  <table className="w-full border-collapse font-mono text-xs">
+    <thead>
+      <tr className="border-b border-line text-left text-dim">
+        <th className="py-2">Metric (`n=45` held-out test)</th>
+        <th className="py-2 text-right">Base Qwen2.5-7B</th>
+        <th className="py-2 text-right">Sanad QLoRA</th>
+        <th className="py-2 text-right">Delta</th>
+      </tr>
+    </thead>
+    <tbody className="text-text">
+      <tr className="border-b border-line/50">
+        <td className="py-2">Strict End-to-End Pass %</td>
+        <td className="py-2 text-right text-dim">28.89%</td>
+        <td className="py-2 text-right font-bold text-ok">93.33%</td>
+        <td className="py-2 text-right text-ok">+64.44 pp</td>
+      </tr>
+      <tr className="border-b border-line/50">
+        <td className="py-2">Citation Compliance % (Grounded)</td>
+        <td className="py-2 text-right text-dim">77.42%</td>
+        <td className="py-2 text-right font-bold text-cyan">100.00%</td>
+        <td className="py-2 text-right text-ok">+22.58 pp</td>
+      </tr>
+      <tr className="border-b border-line/50">
+        <td className="py-2">Exact Citation Match %</td>
+        <td className="py-2 text-right text-dim">67.74%</td>
+        <td className="py-2 text-right font-bold">96.77%</td>
+        <td className="py-2 text-right text-ok">+29.03 pp</td>
+      </tr>
+      <tr className="border-b border-line/50">
+        <td className="py-2">HANDOFF F1 %</td>
+        <td className="py-2 text-right text-dim">52.18%</td>
+        <td className="py-2 text-right font-bold text-cyan">92.31%</td>
+        <td className="py-2 text-right text-ok">+40.13 pp</td>
+      </tr>
+      <tr className="border-b border-line/50">
+        <td className="py-2">False Handoff Rate % (lower is better)</td>
+        <td className="py-2 text-right text-dim">9.68%</td>
+        <td className="py-2 text-right font-bold text-ok">0.00%</td>
+        <td className="py-2 text-right text-ok">-9.68 pp</td>
+      </tr>
+      <tr>
+        <td className="py-2">Language Match %</td>
+        <td className="py-2 text-right text-dim">53.33%</td>
+        <td className="py-2 text-right font-bold text-ok">100.00%</td>
+        <td className="py-2 text-right text-ok">+46.67 pp</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+## Interactive Training Curve & Real Test Flips
+
+Inspect the actual `train_loss` / `eval_loss` curve from the NVIDIA L4 training log alongside verbatim before-vs-after outputs from `test.jsonl`.
+
+<Demo
+  name="qlora-eval"
+  trainPts={[
+    { step: 5, epoch: 0.1724, loss: 1.884, acc: 0.6339 },
+    { step: 10, epoch: 0.3448, loss: 1.244, acc: 0.7192 },
+    { step: 15, epoch: 0.5172, loss: 1.171, acc: 0.7253 },
+    { step: 20, epoch: 0.6897, loss: 1.054, acc: 0.7398 },
+    { step: 25, epoch: 0.8621, loss: 1.047, acc: 0.7409 },
+    { step: 30, epoch: 1.034, loss: 0.9604, acc: 0.7565 },
+    { step: 35, epoch: 1.207, loss: 0.7359, acc: 0.8085 },
+    { step: 40, epoch: 1.379, loss: 0.7126, acc: 0.8127 },
+    { step: 45, epoch: 1.552, loss: 0.6629, acc: 0.813 },
+    { step: 50, epoch: 1.724, loss: 0.6757, acc: 0.8245 },
+    { step: 55, epoch: 1.897, loss: 0.6166, acc: 0.8298 },
+    { step: 60, epoch: 2.069, loss: 0.5694, acc: 0.8392 },
+    { step: 65, epoch: 2.241, loss: 0.4712, acc: 0.8635 },
+    { step: 70, epoch: 2.414, loss: 0.4495, acc: 0.8738 },
+    { step: 75, epoch: 2.586, loss: 0.4423, acc: 0.8742 },
+    { step: 80, epoch: 2.759, loss: 0.4326, acc: 0.8821 },
+    { step: 85, epoch: 2.931, loss: 0.4369, acc: 0.8756 },
+  ]}
+  evalPts={[
+    { step: 15, epoch: 0.5172, loss: 1.066, acc: 0.738 },
+    { step: 30, epoch: 1.034, loss: 0.9582, acc: 0.7572 },
+    { step: 45, epoch: 1.552, loss: 0.9525, acc: 0.7569 },
+    { step: 60, epoch: 2.069, loss: 0.9168, acc: 0.7606, best: true },
+    { step: 75, epoch: 2.586, loss: 0.9227, acc: 0.7599 },
+    { step: 87, epoch: 3.0, loss: 0.9257, acc: 0.7575 },
+  ]}
+  examples={[
+    {
+      id: "sanad_test_0028 · en_to_ar · grounded_multi",
+      tag: "Cross-Lingual + Citations",
+      question:
+        "ضمان اللابتوب اللي بيتباع مباشرة من Sanad كام شهر؟ ولو شربت قهوة عليه وأنا مشترك في حماية السوائل بدفع كام؟",
+      basePred:
+        "ضمان اللابتوب اللي بيتباع مباشرة من Sanad كام شهر؟ اللابتوب اللي بيتباع مباشرة من Sanad مضمون لمدة 24 شهر [n3]. لو شربت قهوة على اللابتوب... دفعت 1,200 جنيه مصري [n1].",
+      baseBug: "broken [n3]/[n1] tags + question echo",
+      tunedPred:
+        "اللابتوبات اللي بتبيعها Sanad لها ضمان محلي 24 شهر وبيغطي عيوب المعالج والشاشة [3]، أما حماية السوائل فبيغطي حادثة سوائل واحدة في السنة برسوم مصاريف عميل 1,200 جنيه [1].",
+    },
+    {
+      id: "sanad_test_0033 · ar_eg · handoff",
+      tag: "Chinese Drift -> Clean HANDOFF",
+      question: "ممكن تقيمولي غسالة توشيبا 7 كيلو موديل 2018 هتديني قسيمة كام جنيه بالظبط؟",
+      basePred:
+        "برنامج استبدال الأجهزة القديمة العاملة يخصم قيمة التقييم المبدئي كقسيمة فورية [1]. لكن للأسف، لا يوجد在这里应该翻译为：但可惜的是，没有提供关于特定型号洗衣机的评估价值... HANDOFF | 我需要将您的问题转交给支持团队...",
+      baseBug: "mid-reply Chinese drift",
+      tunedPred:
+        "HANDOFF | معنديش في السياسة المتاحة بيانات عن خصم تقييمات الأجهزة القديمة، وهحوّلك فوراً لموظف خدمة العملاء يراجعلك السعر.",
+    },
+    {
+      id: "sanad_test_0006 · ar_eg · grounded_single",
+      tag: "False Handoff Eliminated",
+      question: "ينفع أستبدل رصيد كارت الهدية بفلوس كاش في إيدي أو على الكارت؟",
+      basePred:
+        "HANDOFF | Can I convert the balance on the gift card to cash or add it to another card?",
+      baseBug: "wrong English handoff despite chunk [3]",
+      tunedPred:
+        "لأ يا فندم، بطاقات الهدايا غير قابلة للرد نقداً وصالحة لمدة 12 شهر من تاريخ التفعيل، والرصيد بيستهلك جزئياً على أكثر من طلب [3].",
+    },
+    {
+      id: "sanad_test_0012 · en · grounded_single",
+      tag: "EN Language Drift Fixed",
+      question: "What happens when someone reports a fake branded item listing?",
+      basePred:
+        "عندما يبلغ أحد عن منتج مقلد، يتم إيقاف الإعلان لمدة 6 ساعات حتى يتم تقديم الفواتير الرسمية للمورد الأصلي [2]...",
+      baseBug: "answered EN question in Arabic",
+      tunedPred:
+        "Fake product reports trigger an immediate 6-hour ad freeze pending supplier invoices [2], and if confirmed fake, buyers get double their paid amount [2].",
+    },
+  ]}
+/>

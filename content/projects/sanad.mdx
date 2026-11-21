@@ -1,82 +1,254 @@
 ---
-# From the sanad-support-rag README (2026-11-09).
-title: "Sanad — Arabic Support Assistant"
+# Updated for Sanad v3 (2026-11-21): Qdrant + LangGraph + vLLM Colab L4 benchmark + Langfuse/LangSmith + K8s.
+title: "Sanad v3 — Multi-Agent RAG & vLLM"
 slug: "sanad"
-summary: "A local, bilingual RAG support assistant that always cites its source and hands off to a human instead of guessing"
+summary: "Bilingual LangGraph + Qdrant RAG assistant served on vLLM (142.2 tok/s on L4) with grounding and tracing"
 category: ["AI"]
 featured: true
 order: 2
 year: 2026
-status: "prototype"
-role: "Solo — retrieval, LLM pipeline, API and evaluation"
-stack: ["Python", "RAG", "Ollama", "FastAPI", "SQLite", "Docker", "pytest"]
+status: "shipped"
+role: "Solo — multi-agent LangGraph, Qdrant RRF, vLLM serving, K8s & eval"
+stack:
+  [
+    "Python",
+    "LangGraph",
+    "Qdrant",
+    "vLLM",
+    "RAG",
+    "Ollama",
+    "FastAPI",
+    "Docker",
+    "Kubernetes",
+    "Langfuse",
+    "RAGAS",
+    "SQLite",
+    "pytest",
+  ]
 cover: "cover.webp"
 gallery:
   - {
       src: "screenshot.webp",
-      caption: "The web chat, answering from the policy docs with cited sources",
+      caption: "The RTL-aware web chat answering in Egyptian Arabic with cited policy chunks",
     }
 links:
   github: "https://github.com/3isa2002/sanad-support-rag"
   live: ""
   video: ""
 metrics:
-  - { label: "Tests", value: "80" }
-  - { label: "Golden questions", value: "37" }
-  - { label: "Languages", value: "2" }
+  - { label: "Offline tests", value: "98" }
+  - { label: "vLLM output (c=8)", value: "142.2 tok/s" }
+  - { label: "Retrieval hit@4", value: "1.00" }
+  - { label: "RAGAS faithfulness", value: "0.77" }
 ---
 
 ## Problem
 
-An online marketplace's customers ask about returns, orders and listings in Arabic (often Egyptian
-dialect) and English. A support bot that invents a policy is worse than no bot: every answer has to
-come from the real help docs, and anything it isn't sure about has to reach a person.
+An online marketplace's customers ask about shipping, returns, orders and listings in Egyptian Arabic and English. A support assistant that invents a price, misses a citation, or paraphrases an order tracking ID breaks trust immediately: every factual claim must trace to a verified chunk `[n]` or deterministic API call, and uncovered questions must escalate cleanly to a human ticket instead of guessing.
 
-## Approach
+## Architecture & Orchestration (`v1 -> v3`)
 
-Sanad answers from the help docs and policies with retrieval-augmented generation, runs fully
-locally on Ollama (`qwen2.5` for chat, `bge-m3` for embeddings), and calls the marketplace backend
-for live order and listing status.
+Sanad evolved from a single-pass NumPy prototype (`v1`) into a production **LangGraph** state machine backed by **Qdrant** hybrid vector search (`bge-m3` dense + Okapi BM25 sparse + native `Fusion.RRF`), dual OpenAI-compatible **vLLM** / **Ollama** model serving, self-correcting citation verification, and **JSONL / Langfuse / LangSmith** observability.
 
 <Architecture
   nodes={[
-    { id: "msg", label: "Customer message", note: "Arabic / English", kind: "data" },
-    { id: "lang", label: "Language + intent", note: "human? order ID?", kind: "ai" },
-    { id: "ret", label: "Hybrid retriever", note: "dense + BM25, RRF", kind: "ai" },
-    { id: "api", label: "Backend API", note: "orders, listings", kind: "data" },
-    { id: "llm", label: "Ollama chat", note: "grounded prompt", kind: "ai" },
-    { id: "out", label: "Answer + sources", note: "cited [1]", kind: "data" },
-    { id: "ticket", label: "Handoff ticket", note: "SQLite", kind: "data" },
+    { id: "msg", label: "Customer message", note: "AR-EG / EN + thread", kind: "data" },
+    { id: "router", label: "router_agent", note: "LangGraph state", kind: "ai" },
+    { id: "ret", label: "Qdrant retriever", note: "Dense + BM25 RRF", kind: "ai" },
+    { id: "tool", label: "tool_agent", note: "Orders / listings API", kind: "data" },
+    { id: "gen", label: "vLLM / Ollama", note: "sanad-qwen25-ft LoRA", kind: "ai" },
+    { id: "chk", label: "grounding_checker", note: "Citations + retry loop", kind: "ai" },
+    { id: "out", label: "Answer + trace", note: "AgentTracer /metrics", kind: "data" },
+    { id: "ticket", label: "SQLite Handoff", note: "HT-* escalation", kind: "data" },
   ]}
   edges={[
-    ["msg", "lang"],
-    ["lang", "ret"],
-    ["lang", "api"],
-    ["lang", "ticket"],
-    ["ret", "llm"],
-    ["llm", "out"],
-    ["llm", "ticket"],
+    ["msg", "router"],
+    ["router", "ret"],
+    ["router", "tool"],
+    ["router", "ticket"],
+    ["ret", "gen"],
+    ["gen", "chk"],
+    ["chk", "out"],
+    ["chk", "ticket"],
+    ["tool", "out"],
+    ["tool", "ticket"],
   ]}
-  title="Sanad: a message is classified, then either answered from retrieved policy passages by a grounded local LLM with citations, answered from the backend API, or handed off to a human as a ticket."
+  title="Sanad v3 LangGraph workflow: routes queries across Qdrant hybrid search and deterministic marketplace tools, generates grounded answers on vLLM/Ollama with self-correction retries, traces every turn, or opens a SQLite handoff ticket."
 />
 
-- **Arabic-aware retrieval:** text is normalized (alef, yaa and taa-marbuta forms, diacritics,
-  tatweel, Arabic-Indic digits) so dialect questions like `ازاي أرجّع منتج؟` match the policy docs.
-  Dense embeddings and an Arabic-aware BM25 are fused with Reciprocal Rank Fusion.
-- **Grounded answers:** the model may use only the numbered passages and must cite them; the API
-  returns structured sources (document, section, URL, score).
-- **Handoff instead of hallucination:** low retrieval confidence, a `HANDOFF` reply, an answer with
-  no valid citation, a failing model or backend, or a customer asking for a person all open a
-  ticket and tell the customer its number.
-- **Backend tools:** order and listing IDs (`ORD-10023`, `الطلب رقم ١٠٠٢٥`) are detected
-  deterministically and answered from bilingual templates, so statuses and dates are never
-  paraphrased by the model.
+- **Stateful Multi-Agent Flow (`LangGraph`):** `InMemorySaver` preserves `conversation_id` context across follow-up turns (`ORD-10023` reference carry-over), while `grounding_checker` catches missing `[n]` tags, phantom citations, or language mismatches and triggers a targeted retry before falling back to human escalation.
+- **vLLM Serving + QLoRA Adapter (`SANAD_LLM=vllm`):** Connects via `OpenAICompatChat` to **vLLM** (`Qwen/Qwen2.5-7B-Instruct` 4-bit via `bitsandbytes` + `vllm-bnb-plugin`) hot-loading my fine-tuned [`3isa2002/qwen2.5-7b-sanad-arabic-qlora`](https://huggingface.co/3isa2002/qwen2.5-7b-sanad-arabic-qlora) adapter (`sanad-qwen25-ft`).
+- **Observability, GPU Docker & Kubernetes (`deploy/`):** `AgentTracer` logs latency (`p50`/`p95`), route distribution, citations, and grounding issues to JSONL, **Langfuse**, or **LangSmith**, exposed over `GET /traces` and `GET /metrics`. Packaged in `deploy/vllm/Dockerfile`, `docker-compose.gpu.yml` (with `--profile langfuse`), and Kustomize manifests (`deploy/k8s/base` + `overlays/local-cpu`, validated via `kubectl kustomize`).
 
-## Result
+## Live Benchmarks (Colab Pro NVIDIA L4 + Local Ollama)
 
-A FastAPI service with an RTL-aware web chat, admin endpoints and a Docker Compose setup. All 80
-tests run offline (a hash embedder and an extractive fallback replace Ollama), and `sanad eval`
-scores a 37-question golden set on retrieval hit@k, answer rate, handoff precision/recall and
-tool-routing accuracy.
+<div className="not-prose my-6 grid gap-4 md:grid-cols-2">
+  <div className="card p-5">
+    <p className="label text-cyan">vLLM Serving Throughput (NVIDIA L4 · 19,510 / 23,034 MiB VRAM)</p>
+    <table className="mt-3 w-full border-collapse font-mono text-xs">
+      <thead>
+        <tr className="border-b border-line text-left text-dim">
+          <th className="py-1.5">Concurrency</th>
+          <th className="py-1.5">Req/s</th>
+          <th className="py-1.5">Tok/s</th>
+          <th className="py-1.5">TTFT p50</th>
+          <th className="py-1.5">Lat p50</th>
+        </tr>
+      </thead>
+      <tbody className="text-text">
+        <tr className="border-b border-line/50">
+          <td className="py-1.5">c=1 (6/6 ok)</td>
+          <td className="py-1.5">0.996</td>
+          <td className="py-1.5">37.18</td>
+          <td className="py-1.5 text-cyan">86.93 ms</td>
+          <td className="py-1.5">980.32 ms</td>
+        </tr>
+        <tr className="border-b border-line/50">
+          <td className="py-1.5">c=4 (12/12 ok)</td>
+          <td className="py-1.5">2.374</td>
+          <td className="py-1.5">89.61</td>
+          <td className="py-1.5">138.89 ms</td>
+          <td className="py-1.5">1,470.83 ms</td>
+        </tr>
+        <tr>
+          <td className="py-1.5">c=8 (24/24 ok)</td>
+          <td className="py-1.5">3.996</td>
+          <td className="py-1.5 font-bold text-ok">142.20</td>
+          <td className="py-1.5">164.87 ms</td>
+          <td className="py-1.5">1,487.52 ms</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div className="card p-5">
+    <p className="label text-violet-ink">End-to-End Quality (37-q Golden + 25-q RAGAS)</p>
+    <table className="mt-3 w-full border-collapse font-mono text-xs">
+      <thead>
+        <tr className="border-b border-line text-left text-dim">
+          <th className="py-1.5">Benchmark Mode</th>
+          <th className="py-1.5">hit@4</th>
+          <th className="py-1.5">Ans / Score</th>
+          <th className="py-1.5">Handoff Rec</th>
+          <th className="py-1.5">Tools</th>
+        </tr>
+      </thead>
+      <tbody className="text-text">
+        <tr className="border-b border-line/50">
+          <td className="py-1.5">Offline pytest</td>
+          <td className="py-1.5">1.00</td>
+          <td className="py-1.5">0.96</td>
+          <td className="py-1.5">1.00</td>
+          <td className="py-1.5">1.00</td>
+        </tr>
+        <tr className="border-b border-line/50">
+          <td className="py-1.5">Live vLLM + LoRA</td>
+          <td className="py-1.5">1.00</td>
+          <td className="py-1.5 text-ok">0.92</td>
+          <td className="py-1.5">1.00</td>
+          <td className="py-1.5">1.00</td>
+        </tr>
+        <tr>
+          <td className="py-1.5">Live RAGAS (n=25)</td>
+          <td className="py-1.5" colSpan={4}>
+            Faithfulness <span className="text-ok">0.7656</span> · Answer Relevancy{" "}
+            <span className="text-cyan">0.6370</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+## Interactive Demo (Recorded Traces + Live Interview Backend)
+
+Explore real captured `Sanad v3` LangGraph traces below, or connect directly to your local server (`Start_Sanad_Interview_Demo.bat` on `http://127.0.0.1:8000`) during a live interview to test arbitrary Egyptian Arabic or English queries against real **Qdrant**, **Ollama (`qwen2.5:7b` + `bge-m3`)**, and SQLite tickets.
+
+<Demo
+  name="sanad-chat"
+  defaultEndpoint="http://127.0.0.1:8000"
+  scenarios={[
+    {
+      id: "shipping-ar",
+      label: "Egyptian Arabic RAG (vLLM LoRA)",
+      question: "مصاريف الشحن كام؟",
+      answer:
+        'للطلبات فوق 500 جنيه ومحدش عليها علامة "شحن سوقنا" مصاريفها 35 جنيه داخل القاهرة والجيزة، و55 جنيه لباقي المحافظات [1].',
+      language: "ar",
+      route: "retriever",
+      latencyMs: 1318.59,
+      trace: ["router", "retriever", "generator", "grounding_checker", "responder"],
+      sources: [
+        {
+          doc_id: "shipping-ar",
+          title: "الشحن والتوصيل",
+          section: "مصاريف الشحن",
+          url: "https://help.souqna.example/ar/shipping",
+          score: 0.6168,
+          snippet:
+            "الشحن مجاني للطلبات فوق 500 جنيه من المنتجات اللي عليها علامة شحن سوقنا. غير كده المصاريف 35 جنيه داخل القاهرة والجيزة و55 جنيه لباقي المحافظات.",
+        },
+      ],
+      toolCalls: [],
+      handoff: null,
+      keywords: ["شحن", "shipping", "مصاريف", "توصيل", "القاهرة", "الجيزة"],
+    },
+    {
+      id: "order-tool",
+      label: "Deterministic Order Lookup (ORD-10023)",
+      question: "فين الاوردر ORD-10023؟",
+      answer:
+        "الطلب ORD-10023 حالته: تم الشحن (آخر تحديث 2026-11-06). رقم التتبع: SQ7781203EG. ميعاد التوصيل المتوقع: 2026-11-09.",
+      language: "ar",
+      route: "tool",
+      latencyMs: 42.1,
+      trace: ["router", "tool", "responder"],
+      sources: [],
+      toolCalls: [{ name: "get_order_status", arguments: { id: "ORD-10023" }, ok: true }],
+      handoff: null,
+      keywords: ["ord-10023", "اوردر", "طلب", "order", "تتبع", "وصل"],
+    },
+    {
+      id: "handoff-trap",
+      label: "Uncovered Policy Escalation (HANDOFF)",
+      question: "ينفع أقسّط الطلب؟",
+      answer:
+        "مش متأكد من الإجابة دي في سياسات المتجر المتاحة، فحوّلت سؤالك لفريق الدعم وهيتابعوا معاك على التذكرة HT-000014.",
+      language: "ar",
+      route: "handoff",
+      latencyMs: 912.4,
+      trace: ["router", "retriever", "generator", "handoff"],
+      sources: [],
+      toolCalls: [],
+      handoff: { id: "HT-000014", reason: "model_uncertain" },
+      keywords: ["قسط", "تقسيط", "installment", "عاصمة", "فرنسا", "موظف", "human"],
+    },
+    {
+      id: "returns-en",
+      label: "English Policy Query",
+      question: "How long does a card refund take?",
+      answer:
+        "Card and digital wallet refunds are processed to your original payment method within 5 to 10 business days after the returned item passes inspection [1].",
+      language: "en",
+      route: "retriever",
+      latencyMs: 1140.2,
+      trace: ["router", "retriever", "generator", "grounding_checker", "responder"],
+      sources: [
+        {
+          doc_id: "returns-en",
+          title: "Returns & Refunds",
+          section: "Refund Timelines",
+          url: "https://help.souqna.example/en/returns",
+          score: 0.742,
+          snippet:
+            "Original card/wallet refunds settle within 5–10 business days once the warehouse completes inspection.",
+        },
+      ],
+      toolCalls: [],
+      handoff: null,
+      keywords: ["refund", "return", "card", "رجع", "إرجاع", "استرداد"],
+    },
+  ]}
+/>
 
 <Gallery />
