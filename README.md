@@ -10,11 +10,11 @@ Next.js (static export) and deployed for $0/month on Cloudflare Pages.
 
 These are the only places you need to touch to update the site. No component code required.
 
-| What                                       | Where                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| Name, links, email, hero lines, about text | `content/site.ts`                                                        |
-| Projects (one file each) + their media     | `content/projects/<slug>.mdx` + `public/projects/<slug>/`                |
-| CV PDFs                                    | `public/cv/mohamed-eissa-ai.pdf`, `public/cv/mohamed-eissa-embedded.pdf` |
+| What                                       | Where                                                     |
+| ------------------------------------------ | --------------------------------------------------------- |
+| Name, links, email, hero lines, about text | `content/site.ts`                                         |
+| Projects (one file each) + their media     | `content/projects/<slug>.mdx` + `public/projects/<slug>/` |
+| CV PDF                                     | `public/cv/mohamed-eissa-ai.pdf`                          |
 
 Experience, timeline and education entries live in `content/experience.ts` and `content/timeline.ts`.
 UI text (buttons, labels) is in `lib/i18n/en.ts`.

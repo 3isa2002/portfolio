@@ -118,7 +118,6 @@ export const en = {
     viewProjects: "View projects",
     downloadCv: "Download CV",
     cvAi: "AI Engineer CV",
-    cvEmbedded: "Embedded & IoT CV",
     scrollCue: "Scroll",
   },
   about: {
@@ -172,7 +171,7 @@ export const en = {
     commands: {
       help: "list commands",
       email: "write to me",
-      cv: "download a CV",
+      cv: "download my CV",
       github: "open GitHub",
       linkedin: "open LinkedIn",
       whatsapp: "message me",
@@ -183,7 +182,7 @@ export const en = {
       welcome: "type `help` to see what I can do",
       notFound: "command not found: {cmd} — try `help`",
       emailOut: "opening your mail app → {email}",
-      cvOut: "two flavours — pick one:",
+      cvOut: "download my CV:",
       opening: "opening {name} …",
       notSet: "{name} link coming soon",
       overclockOn: "> overclock mode enabled",

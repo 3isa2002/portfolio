@@ -65,10 +65,6 @@ export function Contact() {
                 <Download size={16} aria-hidden />
                 {t.hero.cvAi}
               </a>
-              <a href={site.cv.embedded} download className="btn btn-ghost">
-                <Download size={16} aria-hidden />
-                {t.hero.cvEmbedded}
-              </a>
             </div>
           </div>
         </div>

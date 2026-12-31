@@ -1,6 +1,5 @@
-# Cloudflare Pages redirects (SPEC §5 routes). Short share links for the two CVs.
+# Cloudflare Pages redirects (SPEC §5 routes). Short share link for the CV.
 /cv/ai          /cv/mohamed-eissa-ai.pdf          302
-/cv/embedded    /cv/mohamed-eissa-embedded.pdf    302
 
 # Placeholder projects removed in Phase 7: send old links to the project list
 # (Cloudflare would otherwise keep serving the old pages for up to a week).

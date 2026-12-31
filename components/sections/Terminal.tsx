@@ -96,9 +96,6 @@ export function Terminal() {
             <a href={site.cv.ai} download className="text-cyan underline underline-offset-4">
               {t.hero.cvAi}
             </a>
-            <a href={site.cv.embedded} download className="text-cyan underline underline-offset-4">
-              {t.hero.cvEmbedded}
-            </a>
           </span>,
         );
       case "github":

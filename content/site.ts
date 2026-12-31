@@ -41,10 +41,9 @@ export const site = {
     whatsapp: "",
   },
 
-  /** PDFs live in public/cv/. Short share links /cv/ai and /cv/embedded redirect here. */
+  /** PDF lives in public/cv/. Short share link /cv/ai redirects here. */
   cv: {
     ai: "/cv/mohamed-eissa-ai.pdf",
-    embedded: "/cv/mohamed-eissa-embedded.pdf",
   },
 
   /** From the CVs (SPEC §5.4). Names must match project `stack` values to link up in the graph. */

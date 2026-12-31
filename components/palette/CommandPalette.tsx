@@ -17,7 +17,7 @@ export type PaletteData = {
 
 /**
  * Command palette (SPEC §7, `cmdk`): jump to a section, open any project, copy the email,
- * download either CV, open GitHub/LinkedIn, toggle sound. Loaded only when first opened.
+ * download the CV, open GitHub/LinkedIn, toggle sound. Loaded only when first opened.
  * cmdk renders a Radix dialog: focus is trapped, Esc closes it and focus returns to where it was.
  */
 export default function CommandPalette({
@@ -128,13 +128,6 @@ export default function CommandPalette({
           <Command.Item value="cv ai download" onSelect={() => run(() => download(site.cv.ai))}>
             <Download size={15} aria-hidden />
             {t.hero.cvAi}
-          </Command.Item>
-          <Command.Item
-            value="cv embedded iot download"
-            onSelect={() => run(() => download(site.cv.embedded))}
-          >
-            <Download size={15} aria-hidden />
-            {t.hero.cvEmbedded}
           </Command.Item>
           <Command.Item
             value="github code"
